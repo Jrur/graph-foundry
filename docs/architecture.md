@@ -62,6 +62,7 @@ Graph Foundry is organized into four architectural layers: **Shared State Memory
 ### 2. The Precondition-Gated Dispatch Loop (Mayor)
 - The Mayor does not maintain a flat checklist. It creates **Beads** anchored to one or more Asset Graph nodes, each with explicit `preconditions` (e.g., *"upstream schema node `events.checkout_v2` must have status `VERIFIED`"*).
 - On each tick, the Mayor queries the graph for Beads whose preconditions are satisfied and whose target nodes are not locked by conflicting exclusive mutations, then dispatches them to specialized Workers.
+- **Lease & Crash Reaper:** Each claimed Bead holds a `lease_expires_at` refreshed by worker heartbeats. If a worker crashes or times out, the Mayor re-queues the Bead to `OPEN` and logs an `INTERRUPTED` Exploration record so the next worker knows what happened.
 
 ### 3. The Stigmergic Worker Loop (SWE & Analytics)
 1. **Claim:** Worker claims a ready Bead.

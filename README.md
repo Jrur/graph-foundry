@@ -24,6 +24,7 @@ Graph Foundry turns the swarm's environment into a **shared, queryable, precondi
 | :--- | :--- |
 | [`docs/architecture.md`](docs/architecture.md) | End-to-end system architecture, control loops, and component boundaries |
 | [`docs/domain-model.md`](docs/domain-model.md) | Unified node, edge, and Bead schema across Software Engineering and Data Analytics |
+| [`docs/schema.sql`](docs/schema.sql) | Starter PostgreSQL 15+ DDL for Dual-Graph, Overlays, Leases, and Worker Traces |
 | [`docs/implementation-plan.md`](docs/implementation-plan.md) | Phased build roadmap (Phases 0–4) with concrete deliverables and acceptance criteria |
 | [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records (ADRs) documenting core design choices and tradeoffs |
 

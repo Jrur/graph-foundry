@@ -16,8 +16,9 @@ Graph Foundry requires:
 **PostgreSQL** is the sole storage engine for the Dual-Graph Shared State Store, using:
 - Standard relational tables with `UUID` primary keys and `TIMESTAMPTZ` timestamps.
 - `JSONB` columns with GIN indexes for Asset properties, Bead preconditions, and Exploration evidence.
-- `INSERT ... ON CONFLICT` upserts keyed on `(dedup_key, overlay_id)` for idempotent multi-worker Asset discovery.
-- `SELECT ... FOR UPDATE SKIP LOCKED` for contention-free atomic Bead claiming (`claim_bead`).
+- `INSERT ... ON CONFLICT (dedup_key, overlay_id)` upserts using PostgreSQL 15+ `UNIQUE NULLS NOT DISTINCT (dedup_key, overlay_id)` so `NULL` base-graph rows conflict properly without creating duplicates.
+- `SELECT ... FOR UPDATE SKIP LOCKED` with `lease_expires_at` / `heartbeat_at` for contention-free atomic Bead claiming (`claim_bead`) and crash recovery.
+- `worker_traces` table with a PostgreSQL `tsvector` GIN index backing `search_peer_traces`.
 - Recursive CTEs (`WITH RECURSIVE`) with depth bounds for neighborhood slicing and blast-radius traversal.
 
 ## Alternatives Considered

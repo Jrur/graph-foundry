@@ -8,8 +8,8 @@ This roadmap is structured so a receiving engineering team or autonomous build s
 **Goal:** Establish the persistent PostgreSQL storage layer for the Asset Graph, Exploration Graph, and Anchored Beads with full multi-writer concurrency.
 
 - **Deliverables:**
-  - PostgreSQL migrations for `assets`, `asset_edges`, `beads`, `bead_anchors`, `explorations`, and `overlays` (with `JSONB` GIN indexes).
-  - Canonical `(dedup_key, overlay_id)` upsert logic (`ON CONFLICT`) for idempotent concurrent writes and `FOR UPDATE SKIP LOCKED` for atomic Bead claiming.
+  - PostgreSQL 15+ migrations based on [`docs/schema.sql`](schema.sql) for `overlays`, `assets`, `asset_edges`, `beads`, `bead_anchors`, `worker_traces`, and `explorations` (with `JSONB` and `tsvector` GIN indexes).
+  - Canonical `UNIQUE NULLS NOT DISTINCT (dedup_key, overlay_id)` upsert logic (`ON CONFLICT`) for idempotent concurrent writes and `FOR UPDATE SKIP LOCKED` with lease/heartbeat columns for atomic Bead claiming.
   - Recursive CTE queries for 1–2 hop neighborhood slicing and downstream blast-radius traversal.
 - **Acceptance Criteria:**
   - Can insert SWE + Analytics nodes and edges, anchor a Bead, log an Exploration outcome, and query a token-bounded subgraph slice in `< 50ms` locally.

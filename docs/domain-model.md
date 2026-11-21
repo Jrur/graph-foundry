@@ -22,10 +22,12 @@ Graph Foundry models Software Engineering and Data Analytics in a single connect
 Every Asset node MUST include:
 - `id` (UUID)
 - `dedup_key` (canonical string, e.g. `warehouse_table:analytics.fct_orders` or `module:src/billing/stripe.py`)
-- `overlay_id` (`NULL` for `main` base truth; `<worktree_id>` for speculative branch mutations)
-- `status` (`ACTIVE`, `DEPRECATED`, `DELETED`)
+- `overlay_id` (`NULL` for `main` base truth; `<worktree_id>` for speculative branch mutations). Uniqueness is enforced via PostgreSQL 15+ `UNIQUE NULLS NOT DISTINCT (dedup_key, overlay_id)` so `NULL` base rows conflict properly on upsert.
+- `status` (`ACTIVE`, `DEPRECATED`, `DELETED`) — setting `DELETED` in an overlay acts as a tombstone masking the base node during merged reads.
 
 ### Edge Types
+
+All dataflow and dependency edges point **upstream $\rightarrow$ downstream** (or container $\rightarrow$ member) so recursive blast-radius queries can traverse outgoing edges uniformly:
 
 | `edge_type` | From $\rightarrow$ To | Meaning |
 | :--- | :--- | :--- |
@@ -33,7 +35,7 @@ Every Asset node MUST include:
 | `CALLS` | `module` $\rightarrow$ `contract` / `module` | Runtime or static call dependency |
 | `EMITS_EVENT` | `module` $\rightarrow$ `contract` | Telemetry / event emission |
 | `WRITES_TABLE` | `module` $\rightarrow$ `db_table` | Application persistence |
-| `INGESTS_FROM` | `warehouse_table` $\rightarrow$ `db_table` / `contract` | CDC, ETL, or event ingestion lineage |
+| `FEEDS_INTO` | `db_table` / `contract` $\rightarrow$ `warehouse_table` | CDC, ETL, or event ingestion lineage |
 | `TRANSFORMS_TO` | `warehouse_table` / `pipeline_model` $\rightarrow$ `warehouse_table` | SQL / dbt / Spark transformation lineage |
 | `DEFINES_METRIC` | `pipeline_model` / `warehouse_table` $\rightarrow$ `metric` | Business metric dependency |
 
@@ -49,10 +51,17 @@ A **Bead** is the atomic unit of work, anchored to 1+ Asset Graph nodes.
 - `domain` (`SWE`, `ANALYTICS`, `CROSS_DOMAIN`)
 - `kind` (`FEATURE`, `BUGFIX`, `INVESTIGATION`, `VERIFICATION`, `REFACTOR`)
 - `status` (`OPEN`, `BLOCKED`, `IN_PROGRESS`, `IN_REVIEW`, `DONE`, `FAILED`)
-- `anchored_asset_ids` (list of Asset node IDs)
-- `preconditions` (declarative predicates over Asset/Exploration state)
+- `anchored_asset_ids` (list of Asset node IDs via `bead_anchors`)
+- `preconditions` (JSONB array of typed predicates; see below)
 - `assigned_worker_id`, `worktree_id`
+- `lease_expires_at`, `heartbeat_at` (for crash recovery and Mayor reaper re-queueing)
 - `parent_bead_id` (optional hierarchy for Mayor decomposition)
+
+#### Precondition Predicate Schema
+`preconditions` uses a closed set of typed JSON predicates evaluated by the Mayor:
+- `{"type": "bead_done", "bead_id": "<uuid>"}` — target Bead has `status = 'DONE'`
+- `{"type": "asset_status", "dedup_key": "<key>", "status": "ACTIVE"}` — base Asset exists with matching status
+- `{"type": "exploration_verified", "dedup_key": "<key>", "exploration_type": "VERIFICATION_GATE"}` — an active (non-superseded) `VERIFIED` Exploration exists on that Asset
 
 ### Exploration Records (`explorations`)
 Every hypothesis, test, query, or implementation attempt writes an Exploration node linked to a Bead and 1+ Asset nodes.
@@ -61,14 +70,16 @@ Every hypothesis, test, query, or implementation attempt writes an Exploration n
 - `bead_id` (FK $\rightarrow$ `beads`)
 - `worker_id`
 - `exploration_type` (`HYPOTHESIS`, `QUERY_RESULT`, `IMPLEMENTATION_ATTEMPT`, `DATA_ANOMALY`, `VERIFICATION_GATE`)
-- `outcome` (`VERIFIED`, `DISPROVEN`, `FAILED`, `INCONCLUSIVE`)
+- `outcome` (`VERIFIED`, `DISPROVEN`, `FAILED`, `INCONCLUSIVE`, `INTERRUPTED`)
 - `summary` (concise, high-signal takeaway for peer agents)
 - `evidence` (JSONB: SQL query + row counts, test output, stack trace, benchmark delta)
-- `trace_ref` (pointer to full worker execution log for `get_worker_trace` interrogation)
+- `base_commit_sha` (commit SHA or data snapshot timestamp at observation time)
+- `superseded_by_id` (nullable FK $\rightarrow$ `explorations.id` when a newer finding invalidates this record)
+- `trace_id` (nullable FK $\rightarrow$ `worker_traces.id` for `search_peer_traces` full-text interrogation)
 - `created_at`
 
 ---
 
-## 3. Negative Knowledge Rule
+## 3. Negative Knowledge & Staleness Rule
 
-> **Invariant:** A failed Bead or disproven hypothesis MUST NOT be deleted or overwritten. Recording `outcome = DISPROVEN | FAILED` with a concise `summary` and `evidence` is how the swarm avoids repeating dead ends across restarts and parallel workers.
+> **Invariant:** A failed Bead or disproven hypothesis MUST NOT be deleted or overwritten. Recording `outcome = DISPROVEN | FAILED | INTERRUPTED` with a concise `summary` and `evidence` is how the swarm avoids repeating dead ends across restarts and parallel workers. When code or data changes later invalidate an old finding, set `superseded_by_id` so `query_neighborhood` prioritizes active knowledge and marks older records as superseded.

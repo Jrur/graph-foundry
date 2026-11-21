@@ -14,7 +14,7 @@ In most organizations, Software Engineering agents and Data Analytics agents ope
 Graph Foundry models **Software Engineering and Data Analytics in one unified Asset Graph** with explicit cross-domain edges:
 - `EMITS_EVENT` (`module` $\rightarrow$ `contract`)
 - `WRITES_TABLE` (`module` $\rightarrow$ `db_table`)
-- `INGESTS_FROM` (`warehouse_table` $\rightarrow$ `db_table` | `contract`)
+- `FEEDS_INTO` (`db_table` | `contract` $\rightarrow$ `warehouse_table`)
 - `TRANSFORMS_TO` (`warehouse_table` | `pipeline_model` $\rightarrow$ `warehouse_table`)
 - `DEFINES_METRIC` (`pipeline_model` | `warehouse_table` $\rightarrow$ `metric`)
 
