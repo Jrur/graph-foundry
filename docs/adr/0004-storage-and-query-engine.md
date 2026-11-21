@@ -1,26 +1,32 @@
-# ADR-0004: Storage and Query Engine (PostgreSQL Primary, Local SQLite/DuckDB Option)
+# ADR-0004: Storage and Query Engine (PostgreSQL)
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-21
 
 ## Context
 
 Graph Foundry requires:
-- Transactional, multi-writer concurrency as dozens of workers log Explorations, claim Beads, and update worktree Overlays simultaneously.
+- High-concurrency, transactional multi-writer support as dozens of SWE and Analytics workers simultaneously claim Beads, log Explorations, and mutate Worktree Overlays.
+- Atomic work-item claiming (`FOR UPDATE SKIP LOCKED`) so parallel workers never double-claim the same Bead.
 - Relational joins between Assets, Edges, Beads, and Explorations, plus recursive graph traversals (1–2 hop neighborhoods and downstream blast-radius queries).
-- Flexible semi-structured metadata (`properties` for schemas, column profiles, evidence payloads).
+- Flexible semi-structured metadata (`JSONB` with GIN indexing for schemas, column profiles, and evidence payloads).
 
 ## Decision
 
-1. **PostgreSQL** is the primary storage engine for the Dual-Graph store, using relational tables, `JSONB` columns with GIN indexes for metadata, and recursive CTEs for graph traversal (mirroring ARTEX's proven Postgres-backed dual-graph pattern).
-2. The store MUST sit behind a clean repository interface so a lightweight **local dev/test mode** (SQLite for the Dual-Graph + DuckDB for local analytics profiling) can run on a single developer machine with zero external services.
+**PostgreSQL** is the sole storage engine for the Dual-Graph Shared State Store, using:
+- Standard relational tables with `UUID` primary keys and `TIMESTAMPTZ` timestamps.
+- `JSONB` columns with GIN indexes for Asset properties, Bead preconditions, and Exploration evidence.
+- `INSERT ... ON CONFLICT` upserts keyed on `(dedup_key, overlay_id)` for idempotent multi-worker Asset discovery.
+- `SELECT ... FOR UPDATE SKIP LOCKED` for contention-free atomic Bead claiming (`claim_bead`).
+- Recursive CTEs (`WITH RECURSIVE`) with depth bounds for neighborhood slicing and blast-radius traversal.
 
 ## Alternatives Considered
 
+- **Dual SQLite + PostgreSQL support:** Forces lowest-common-denominator SQL, drops `FOR UPDATE SKIP LOCKED` and `JSONB` GIN indexes, and adds test/migration overhead for no real gain in a multi-agent system.
 - **Dedicated graph database (Neo4j, Memgraph):** Adds operational complexity and splits transactional state between Bead/worktree locking and graph storage.
-- **Git-tracked JSONL files only:** Works well for Yegge's single-ledger Beads, but breaks down under concurrent multi-worker Exploration writes, overlay merging, and fast blast-radius queries.
+- **Git-tracked JSONL files only:** Works well for single-ledger ticket tracking, but breaks down under concurrent multi-worker Exploration writes and fast blast-radius queries.
 
 ## Consequences
 
-- **Positive:** ACID transactions for Bead claiming and overlay reconciliation; mature tooling; zero-dependency local dev path via SQLite/DuckDB.
-- **Negative:** Recursive CTEs require careful depth bounds and indexing to stay fast as the graph grows.
+- **Positive:** True concurrent multi-writer safety; atomic Bead locking (`SKIP LOCKED`); single schema and migration path without multi-engine abstraction tax.
+- **Negative:** Requires a running PostgreSQL instance (e.g., local Docker/Postgres.app for development) rather than an embedded file.
