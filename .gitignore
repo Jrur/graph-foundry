@@ -1,0 +1,11 @@
+.DS_Store
+*.db
+*.sqlite
+*.duckdb
+.env
+node_modules/
+__pycache__/
+.venv/
+dist/
+build/
+tmp/
