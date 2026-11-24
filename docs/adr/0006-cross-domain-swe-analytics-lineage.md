@@ -12,10 +12,11 @@ In most organizations, Software Engineering agents and Data Analytics agents ope
 ## Decision
 
 Graph Foundry models **Software Engineering and Data Analytics in one unified Asset Graph** with explicit cross-domain edges:
+- `CONTAINS` (`service` $\rightarrow$ `module`; `db_table` | `warehouse_table` $\rightarrow$ `column_profile`)
 - `EMITS_EVENT` (`module` $\rightarrow$ `contract`)
 - `WRITES_TABLE` (`module` $\rightarrow$ `db_table`)
 - `FEEDS_INTO` (`db_table` | `contract` $\rightarrow$ `warehouse_table`)
-- `TRANSFORMS_TO` (`warehouse_table` | `pipeline_model` $\rightarrow$ `warehouse_table`)
+- `TRANSFORMS_TO` (`warehouse_table` | `pipeline_model` $\rightarrow$ `pipeline_model` | `warehouse_table`)
 - `DEFINES_METRIC` (`pipeline_model` | `warehouse_table` $\rightarrow$ `metric`)
 
 This enables two automated cross-domain factory workflows:

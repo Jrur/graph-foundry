@@ -11,10 +11,11 @@ If all workers write speculative changes directly into a single global Asset Gra
 
 ## Decision
 
-Graph Foundry adopts a **Base + Worktree Overlay** model for the Asset Graph:
-1. **Base Graph (`overlay_id IS NULL`):** Represents the verified state of `main`. Only the Merge Queue reconciler may mutate the Base Graph.
-2. **Worktree Overlays (`overlay_id = <worktree_id>`):** Each active worker receives an isolated overlay tied to its Git worktree. Reads for that worker merge `Base + its own Overlay` at query time.
-3. **Semantic Merge Reconciliation:** When a branch passes CI/verification gates and reaches the Merge Queue, the reconciler:
+Graph Foundry adopts an **Identity + Base/Overlay State** model for the Asset Graph:
+1. **Permanent Asset Identities (`assets`):** Canonical `(id, dedup_key, node_type)` rows are immutable and shared globally. All `asset_edges`, `bead_anchors`, and `exploration_assets` reference `assets.id`, ensuring that deleting or reconciling an overlay never cascades away historical Bead anchors or negative knowledge.
+2. **Base Graph (`overlay_id IS NULL` in `asset_states` / `asset_edges`):** Represents the verified state of `main`. Only the Merge Queue reconciler may mutate Base rows.
+3. **Worktree Overlays (`overlay_id = <overlay_uuid>` tied to `worktree_id`):** Each active worker receives an isolated overlay tied to its Git worktree. Reads for that worker merge `Base + its own Overlay` via `DISTINCT ON (asset_id)` precedence, with `status = 'DELETED'` acting as a tombstone over Base.
+4. **Semantic Merge Reconciliation:** When a branch passes CI/verification gates and reaches the Merge Queue, the reconciler:
    - Checks for **semantic collisions** (e.g., two overlays modifying the same `contract` or `warehouse_table` incompatibly, even if `git merge` has no textual conflict).
    - Evaluates **downstream blast radius** on the Asset Graph and spawns Verification Beads if required.
    - Atomically promotes the overlay into the Base Graph upon merge.

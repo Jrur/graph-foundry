@@ -11,7 +11,7 @@ Steve Yegge’s *Gas Town* introduced **Beads** as a lightweight, agent-native w
 
 Every unit of work in Graph Foundry is an **Anchored Bead** that:
 1. **Anchors to 1+ Asset Graph nodes** (`bead_anchors`), binding the task directly to specific modules, contracts, tables, or metrics.
-2. **Declares Graph Preconditions:** The Mayor only marks a Bead `READY` when its precondition predicates over the Asset/Exploration graphs are satisfied (e.g., an upstream schema node is `VERIFIED`).
+2. **Declares Graph Preconditions:** Beads with unmet preconditions stay `BLOCKED`; the Mayor transitions a Bead to `OPEN` only when its precondition predicates over the Asset/Exploration graphs are satisfied (e.g., an upstream schema node has a `VERIFIED` Exploration).
 3. **Accumulates Exploration Records:** Every attempt to execute the Bead appends an Exploration node linked to both the Bead and its anchored Asset nodes.
 
 ## Alternatives Considered

@@ -16,10 +16,10 @@ Graph Foundry requires:
 **PostgreSQL** is the sole storage engine for the Dual-Graph Shared State Store, using:
 - Standard relational tables with `UUID` primary keys and `TIMESTAMPTZ` timestamps.
 - `JSONB` columns with GIN indexes for Asset properties, Bead preconditions, and Exploration evidence.
-- `INSERT ... ON CONFLICT (dedup_key, overlay_id)` upserts using PostgreSQL 15+ `UNIQUE NULLS NOT DISTINCT (dedup_key, overlay_id)` so `NULL` base-graph rows conflict properly without creating duplicates.
-- `SELECT ... FOR UPDATE SKIP LOCKED` with `lease_expires_at` / `heartbeat_at` for contention-free atomic Bead claiming (`claim_bead`) and crash recovery.
+- Decoupled `assets` (`UNIQUE (dedup_key)`) and `asset_states` (`UNIQUE NULLS NOT DISTINCT (asset_id, overlay_id)`) using PostgreSQL 15+ so `NULL` base-graph state upserts conflict properly without minting duplicate asset UUIDs or cascading deletes into Exploration history.
+- `SELECT ... FOR UPDATE SKIP LOCKED` with a `CHECK` constraint enforcing `lease_expires_at` and `assigned_worker_id` on `IN_PROGRESS` Beads for contention-free atomic Bead claiming (`claim_bead`) and crash recovery.
 - `worker_traces` table with a PostgreSQL `tsvector` GIN index backing `search_peer_traces`.
-- Recursive CTEs (`WITH RECURSIVE`) with depth bounds for neighborhood slicing and blast-radius traversal.
+- Cycle-safe recursive CTEs (`WITH RECURSIVE ... CYCLE`, PostgreSQL 14+) with depth bounds and no-self-loop edge constraints so mutual `CALLS` cycles never hang neighborhood or blast-radius traversals.
 
 ## Alternatives Considered
 

@@ -15,7 +15,7 @@ Agents interact with Graph Foundry exclusively through a **narrow, role-scoped t
 
 ### Worker Tools
 - `query_neighborhood(asset_id | bead_id, hops=2, max_tokens=4000)`: Returns a compact, token-budgeted subgraph slice (adjacent Assets, active/recent Explorations, and known negative knowledge).
-- `claim_bead(bead_id, worker_id, worktree_id, lease_seconds=300)`: Atomically claims a ready Bead via `FOR UPDATE SKIP LOCKED` and sets `lease_expires_at`.
+- `claim_bead(bead_id, worker_id, worktree_id, lease_seconds=300)`: Resolves `worktree_id` to `overlays.id`, atomically claims an `OPEN` Bead via `FOR UPDATE SKIP LOCKED`, and sets `status = 'IN_PROGRESS'`, `overlay_id`, and `lease_expires_at`.
 - `heartbeat_bead(bead_id, worker_id, lease_seconds=300)`: Extends the worker's active lease.
 - `log_exploration(bead_id, outcome, summary, evidence, trace_id, supersedes_id?)`: Records an Exploration outcome (mandatory on completion or failure).
 - `search_peer_traces(query, asset_id)`: Full-text search against the PostgreSQL `worker_traces` table (`tsvector` GIN index) to retrieve relevant snippets from peer execution logs.

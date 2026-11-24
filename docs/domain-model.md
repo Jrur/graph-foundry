@@ -19,24 +19,22 @@ Graph Foundry models Software Engineering and Data Analytics in a single connect
 | **Data** | `pipeline_model` | `dbt.models.marts.fct_orders` | `materialization`, `sql_path`, `tests` |
 | **Data** | `metric` | `net_revenue_daily`, `checkout_conversion` | `definition_sql`, `grain`, `owner` |
 
-Every Asset node MUST include:
-- `id` (UUID)
-- `dedup_key` (canonical string, e.g. `warehouse_table:analytics.fct_orders` or `module:src/billing/stripe.py`)
-- `overlay_id` (`NULL` for `main` base truth; `<worktree_id>` for speculative branch mutations). Uniqueness is enforced via PostgreSQL 15+ `UNIQUE NULLS NOT DISTINCT (dedup_key, overlay_id)` so `NULL` base rows conflict properly on upsert.
-- `status` (`ACTIVE`, `DEPRECATED`, `DELETED`) — setting `DELETED` in an overlay acts as a tombstone masking the base node during merged reads.
+Every Asset is split into two tables so worktree overlay cleanup never invalidates historical anchors or negative knowledge:
+1. **Asset Identity (`assets`):** Permanent canonical record (`id` UUID, `dedup_key` UNIQUE, `node_type`).
+2. **Asset State (`asset_states`):** Overlay-scoped state (`asset_id`, `overlay_id`, `name`, `status`, `properties`), with uniqueness enforced via PostgreSQL 15+ `UNIQUE NULLS NOT DISTINCT (asset_id, overlay_id)` (`overlay_id IS NULL` for `main` base truth; `<overlay_uuid>` for speculative branch mutations). Setting `status = 'DELETED'` in an overlay acts as a tombstone masking the base node during merged reads.
 
 ### Edge Types
 
-All dataflow and dependency edges point **upstream $\rightarrow$ downstream** (or container $\rightarrow$ member) so recursive blast-radius queries can traverse outgoing edges uniformly:
+All dataflow and dependency edges reference permanent `assets.id` endpoints (`source_asset_id <> target_asset_id`) and point **upstream $\rightarrow$ downstream** (or container $\rightarrow$ member) so cycle-safe recursive blast-radius queries (`WITH RECURSIVE ... CYCLE`) can traverse outgoing edges uniformly:
 
 | `edge_type` | From $\rightarrow$ To | Meaning |
 | :--- | :--- | :--- |
-| `CONTAINS` | `service` $\rightarrow$ `module` | Structural ownership |
-| `CALLS` | `module` $\rightarrow$ `contract` / `module` | Runtime or static call dependency |
+| `CONTAINS` | `service` $\rightarrow$ `module`; `db_table` / `warehouse_table` $\rightarrow$ `column_profile` | Structural or schema column ownership |
+| `CALLS` | `module` $\rightarrow$ `contract` / `module` | Runtime or static call dependency (may contain cycles) |
 | `EMITS_EVENT` | `module` $\rightarrow$ `contract` | Telemetry / event emission |
 | `WRITES_TABLE` | `module` $\rightarrow$ `db_table` | Application persistence |
 | `FEEDS_INTO` | `db_table` / `contract` $\rightarrow$ `warehouse_table` | CDC, ETL, or event ingestion lineage |
-| `TRANSFORMS_TO` | `warehouse_table` / `pipeline_model` $\rightarrow$ `warehouse_table` | SQL / dbt / Spark transformation lineage |
+| `TRANSFORMS_TO` | `warehouse_table` / `pipeline_model` $\rightarrow$ `pipeline_model` / `warehouse_table` | SQL / dbt / Spark transformation lineage |
 | `DEFINES_METRIC` | `pipeline_model` / `warehouse_table` $\rightarrow$ `metric` | Business metric dependency |
 
 ---
@@ -53,8 +51,8 @@ A **Bead** is the atomic unit of work, anchored to 1+ Asset Graph nodes.
 - `status` (`OPEN`, `BLOCKED`, `IN_PROGRESS`, `IN_REVIEW`, `DONE`, `FAILED`)
 - `anchored_asset_ids` (list of Asset node IDs via `bead_anchors`)
 - `preconditions` (JSONB array of typed predicates; see below)
-- `assigned_worker_id`, `worktree_id`
-- `lease_expires_at`, `heartbeat_at` (for crash recovery and Mayor reaper re-queueing)
+- `assigned_worker_id`, `overlay_id` (FK $\rightarrow$ `overlays.id`, mapping to the worker's `worktree_id`)
+- `lease_expires_at`, `heartbeat_at` (required non-null whenever `status = 'IN_PROGRESS'`, enabling crash recovery and Mayor reaper re-queueing)
 - `parent_bead_id` (optional hierarchy for Mayor decomposition)
 
 #### Precondition Predicate Schema
