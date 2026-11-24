@@ -1,7 +1,7 @@
 # ADR-0006: Cross-Domain Software Engineering & Data Analytics Lineage
 
-- **Status:** Proposed
-- **Date:** 2026-11-21
+- **Status:** Accepted
+- **Date:** 2026-11-24
 
 ## Context
 

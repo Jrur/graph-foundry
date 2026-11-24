@@ -3,8 +3,8 @@
 **Graph Foundry** is a dual-graph, terrain-aware multi-agent factory architecture for **Software Engineering** and **Data Analytics**.
 
 It synthesizes two complementary paradigms:
-1. **Agent Factory Execution (inspired by Steve Yegge's *Gas Town* & *Beads*):** Hierarchical orchestration (Mayor + parallel Workers in isolated Git worktrees), durable atomic work units (*Beads*), verification gates, and a merge queue.
-2. **Dual-Graph Shared State Memory (inspired by *ARTEX*):** A persistent, queryable dual-graph separating **what exists** (*Asset Graph*) from **what has been tried, verified, or disproven** (*Exploration Graph*), enabling stigmergic coordination and cross-worker trace interrogation.
+1. **Agent Factory Execution (inspired by Steve Yegge's *Gas Town*, *Beads* & *Gas City*):** A **Deterministic Supervisor Daemon** handling mechanical scheduling, leases, Git worktrees, isolated Analytics warehouse schemas, and merge-queue reconciliation—paired with an on-demand **LLM Mayor** for cognitive planning and conflict escalation.
+2. **Dual-Graph Shared State Memory (inspired by *ARTEX*):** A persistent PostgreSQL dual-graph separating **indexer-owned structural topology + empirical profiles** (*Asset Graph*) from **epistemically tiered attempts, hypotheses, and negative knowledge** (*Exploration Graph*).
 
 ---
 
@@ -33,6 +33,6 @@ Graph Foundry turns the swarm's environment into a **shared, queryable, precondi
 ## Handoff Guide for the Builder System
 
 If you are an engineering team or autonomous build system picking up this repository:
-1. **Start with the ADRs** in [`docs/adr/README.md`](docs/adr/README.md) to understand the non-negotiable architectural invariants (especially ADR-0001 through ADR-0003).
-2. **Review the Domain Model** in [`docs/domain-model.md`](docs/domain-model.md) to implement the storage schema and graph query primitives.
-3. **Follow the Phased Plan** in [`docs/implementation-plan.md`](docs/implementation-plan.md), starting with **Phase 0 (Core Graph Store & CLI/MCP Tools)** before adding parallel worktree overlays or autonomous Mayor scheduling.
+1. **Start with the ADRs** in [`docs/adr/README.md`](docs/adr/README.md) to understand the non-negotiable architectural invariants (especially ADR-0001 through ADR-0003 and ADR-0007 on keeping structural topology and mechanical scheduling deterministic).
+2. **Review the Domain Model & DDL** in [`docs/domain-model.md`](docs/domain-model.md) and [`docs/schema.sql`](docs/schema.sql) to implement the PostgreSQL 15+ storage schema and cycle-safe graph queries.
+3. **Follow the Phased Plan** in [`docs/implementation-plan.md`](docs/implementation-plan.md), starting with **Phase 0 (Core Graph Store)** and **Phase 1 (Deterministic Indexers & Empirical Profilers)** before wiring up parallel worktree/warehouse overlays and Mayor orchestration.

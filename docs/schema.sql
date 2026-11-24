@@ -7,14 +7,16 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- 1. Worktree Overlays (NULL overlay_id in state/edge tables = main base truth)
 CREATE TABLE overlays (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    worktree_id     TEXT NOT NULL UNIQUE,
-    branch_name     TEXT NOT NULL,
-    base_commit_sha TEXT NOT NULL,
-    status          TEXT NOT NULL DEFAULT 'ACTIVE'
-                    CHECK (status IN ('ACTIVE', 'MERGED', 'ABANDONED')),
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    worktree_id      TEXT NOT NULL UNIQUE,
+    branch_name      TEXT NOT NULL,
+    base_commit_sha  TEXT NOT NULL,
+    -- Ephemeral target schema / zero-copy clone for isolated Analytics/dbt runs
+    warehouse_schema TEXT UNIQUE,
+    status           TEXT NOT NULL DEFAULT 'ACTIVE'
+                     CHECK (status IN ('ACTIVE', 'MERGED', 'ABANDONED')),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 2. Asset Graph: Permanent Node Identities
@@ -39,9 +41,12 @@ CREATE TABLE asset_states (
     overlay_id  UUID REFERENCES overlays(id) ON DELETE CASCADE,
     name        TEXT NOT NULL,
     -- Setting status = 'DELETED' in an overlay acts as a tombstone masking Base
-    status      TEXT NOT NULL DEFAULT 'ACTIVE'
-                CHECK (status IN ('ACTIVE', 'DEPRECATED', 'DELETED')),
-    properties  JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status            TEXT NOT NULL DEFAULT 'ACTIVE'
+                      CHECK (status IN ('ACTIVE', 'DEPRECATED', 'DELETED')),
+    -- Structural topology is written by INDEXER; workers only write EMPIRICAL_PROFILER stats
+    updated_by_source TEXT NOT NULL DEFAULT 'INDEXER'
+                      CHECK (updated_by_source IN ('INDEXER', 'EMPIRICAL_PROFILER')),
+    properties        JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- Requires PostgreSQL 15+ so NULL overlay_id rows conflict on base-graph upserts
@@ -141,7 +146,11 @@ CREATE TABLE explorations (
     base_commit_sha   TEXT,
     superseded_by_id  UUID REFERENCES explorations(id) ON DELETE SET NULL,
     trace_id          UUID REFERENCES worker_traces(id) ON DELETE SET NULL,
-    created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Prevents poisoning the well with unverified DISPROVEN claims
+    CONSTRAINT chk_disproven_requires_evidence CHECK (
+        outcome <> 'DISPROVEN' OR evidence <> '{}'::jsonb
+    )
 );
 
 CREATE INDEX idx_explorations_bead ON explorations (bead_id, created_at DESC);

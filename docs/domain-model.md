@@ -21,7 +21,9 @@ Graph Foundry models Software Engineering and Data Analytics in a single connect
 
 Every Asset is split into two tables so worktree overlay cleanup never invalidates historical anchors or negative knowledge:
 1. **Asset Identity (`assets`):** Permanent canonical record (`id` UUID, `dedup_key` UNIQUE, `node_type`).
-2. **Asset State (`asset_states`):** Overlay-scoped state (`asset_id`, `overlay_id`, `name`, `status`, `properties`), with uniqueness enforced via PostgreSQL 15+ `UNIQUE NULLS NOT DISTINCT (asset_id, overlay_id)` (`overlay_id IS NULL` for `main` base truth; `<overlay_uuid>` for speculative branch mutations). Setting `status = 'DELETED'` in an overlay acts as a tombstone masking the base node during merged reads.
+2. **Asset State (`asset_states`):** Overlay-scoped state (`asset_id`, `overlay_id`, `name`, `status`, `updated_by_source`, `properties`), with uniqueness enforced via PostgreSQL 15+ `UNIQUE NULLS NOT DISTINCT (asset_id, overlay_id)` (`overlay_id IS NULL` for `main` base truth; `<overlay_uuid>` for speculative branch mutations).
+   - **Ownership boundary:** Structural nodes and edges (`updated_by_source = 'INDEXER'`) are written exclusively by deterministic code/SQL indexers; LLM workers only write empirical observations (`updated_by_source = 'EMPIRICAL_PROFILER'`, such as `column_profile` stats or runtime quirks).
+   - **Tombstones:** Setting `status = 'DELETED'` in an overlay masks the base node during merged reads.
 
 ### Edge Types
 
@@ -42,7 +44,7 @@ All dataflow and dependency edges reference permanent `assets.id` endpoints (`so
 ## 2. Exploration Graph (*What Has Been Tried & Proven*)
 
 ### Anchored Beads (`beads`)
-A **Bead** is the atomic unit of work, anchored to 1+ Asset Graph nodes.
+A **Bead** is the atomic unit of work, supporting **coarse-to-fine anchoring** (`0+` Asset Graph nodes via `bead_anchors`: `1+` concrete nodes for implementation/verification Beads, or `0`/coarse-root anchors for open-ended `INVESTIGATION` and greenfield `FEATURE` Beads).
 
 - `id` (UUID)
 - `title`, `description`
@@ -78,6 +80,12 @@ Every hypothesis, test, query, or implementation attempt writes an Exploration n
 
 ---
 
-## 3. Negative Knowledge & Staleness Rule
+## 3. Negative Knowledge, Epistemic Trust & Staleness Rule
 
-> **Invariant:** A failed Bead or disproven hypothesis MUST NOT be deleted or overwritten. Recording `outcome = DISPROVEN | FAILED | INTERRUPTED` with a concise `summary` and `evidence` is how the swarm avoids repeating dead ends across restarts and parallel workers. When code or data changes later invalidate an old finding, set `superseded_by_id` so `query_neighborhood` prioritizes active knowledge and marks older records as superseded.
+> **Invariant 1 (No Silent Deletion):** A failed Bead or disproven hypothesis MUST NOT be deleted or overwritten. Recording `outcome = DISPROVEN | FAILED | INTERRUPTED` with a concise `summary` is how the swarm avoids repeating dead ends across restarts and parallel workers.
+>
+> **Invariant 2 (Preventing Well-Poisoning):** Workers and context-slicing formatters MUST separate execution failures from empirical falsifications:
+> - `exploration_type = 'IMPLEMENTATION_ATTEMPT'` + `outcome = 'FAILED'` means *a specific worker attempt failed checks* (inspect `trace_id` to avoid its mistake, do not assume the approach is impossible).
+> - `outcome = 'DISPROVEN'` is reserved for verified falsifications and is enforced at the database level to carry a non-empty `evidence` payload (SQL query output, minimal repro failure, or verification gate log).
+>
+> **Invariant 3 (Superseding Stale Findings):** When code or data changes later invalidate an old finding, set `superseded_by_id` so `query_neighborhood` prioritizes active knowledge and marks older records as superseded.
